@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dynamic Custom Hangman with Hints</title>
+    
+    <link rel="stylesheet" href="https://pyscript.net/releases/2024.1.1/core.css" />
+    <script type="module" src="https://pyscript.net/releases/2024.1.1/core.js"></script>
+
+    <style>
+        :root {
+            --primary: #4f46e5;
+            --primary-hover: #4338ca;
+            --bg: #f3f4f6;
+            --card-bg: #ffffff;
+            --text: #1f2937;
+            --accent: #ef4444;
+            --success: #10b981;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+        }
+
+        .game-container {
+            background: var(--card-bg);
+            padding: 2.5rem;
+            border-radius: 16px;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.05);
+            width: 100%;
+            max-width: 450px;
+            text-align: center;
+        }
+
+        h1 {
+            margin-top: 0;
+            font-size: 2rem;
+            color: var(--primary);
+            letter-spacing: 2px;
+        }
+
+        .setup-group {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            margin-top: 1.5rem;
+        }
+
+        .setup-group label {
+            text-align: left;
+            font-weight: 600;
+            font-size: 0.95rem;
+            color: #4b5563;
+        }
+
+        .text-input {
+            padding: 0.75rem;
+            font-size: 1rem;
+            border: 2px solid #e5e7eb;
+            border-radius: 8px;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        .text-input:focus {
+            border-color: var(--primary);
+        }
+
+        .word-display {
+            font-size: 2.5rem;
+            font-weight: bold;
+            letter-spacing: 0.5rem;
+            margin: 1.5rem 0 0.5rem 0;
+            color: #374151;
+        }
+
+        .hint-text {
+            font-size: 1.1rem;
+            font-style: italic;
+            color: #4b5563;
+            margin-bottom: 2rem;
+            font-weight: 500;
+        }
+
+        .input-group {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            margin-bottom: 1.5rem;
+        }
+
+        .letter-input-box {
+            width: 50px;
+            height: 50px;
+            font-size: 1.5rem;
+            text-align: center;
+            border: 2px solid #e5e7eb;
+            border-radius: 8px;
+            outline: none;
+            text-transform: lowercase;
+        }
+
+        .letter-input-box:focus {
+            border-color: var(--primary);
+        }
+
+        button {
+            padding: 0.75rem 1.5rem;
+            font-size: 1rem;
+            font-weight: bold;
+            background-color: var(--primary);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        button:hover {
+            background-color: var(--primary-hover);
+        }
+
+        .chances {
+            font-size: 1.1rem;
+            color: #6b7280;
+            margin-bottom: 1rem;
+        }
+
+        .used-letters {
+            font-size: 0.9rem;
+            color: #9ca3af;
+            margin-top: 1rem;
+        }
+
+        .message {
+            margin-top: 1rem;
+            font-weight: 600;
+            min-height: 24px;
+        }
+
+        .error { color: var(--accent); }
+        .success { color: var(--success); }
+        
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <div class="game-container">
+        <h1>HANGMAN GAME</h1>
+        
+        <div id="setup-area">
+            <div class="setup-group">
+                <label for="custom-word">Enter Secret Word:</label>
+                <input type="password" id="custom-word" class="text-input" placeholder="e.g., strawberry" autocomplete="off">
+                
+                <label for="custom-hint">Enter a Hint:</label>
+                <input type="text" id="custom-hint" class="text-input" placeholder="e.g., A sweet red fruit">
+                
+                <button id="start-btn" py-click="start_custom_game" style="margin-top: 10px;">Start Game</button>
+            </div>
+            <div class="message error" id="setup-message-text"></div>
+        </div>
+
+        <div id="play-area" class="hidden">
+            <div class="word-display" id="word-display">_ _ _ _ _</div>
+            <div class="hint-text" id="hint-display">Hint: Loading...</div>
+            
+            <div class="input-group" id="guess-input-panel">
+                <input type="text" id="letter-input" class="letter-input-box" maxlength="1" autocomplete="off">
+                <button id="guess-btn" py-click="make_guess">Guess</button>
+            </div>
+
+            <div class="chances" id="chances-text">Remaining Chances: 6</div>
+            <div class="used-letters" id="used-letters-text">Guessed: None</div>
+        </div>
+
+        <div class="message" id="message-text"></div>
+        <button id="reset-btn" class="hidden" style="margin-top: 1.5rem; width: 100%;" py-click="back_to_setup">Create New Word</button>
+    </div>
+
+    <script type="py">
+        from pyscript import document
+
+        # Global Game States
+        secret_word = ""
+        custom_hint = ""
+        guessed_letters = []
+        wrong_guesses = 0
+        max_guesses = 6
+
+        def start_custom_game(event):
+            global secret_word, custom_hint, guessed_letters, wrong_guesses
+            
+            # Fetch inputs dynamically
+            word_input = document.querySelector("#custom-word").value.strip().lower()
+            hint_input = document.querySelector("#custom-hint").value.strip()
+            setup_msg = document.querySelector("#setup-message-text")
+            
+            setup_msg.innerText = ""
+
+            # Dynamic Input Validation
+            if not word_input:
+                setup_msg.innerText = "Please provide a secret word!"
+                return
+            if not word_input.isalpha():
+                setup_msg.innerText = "The secret word must only contain alphabetical characters!"
+                return
+
+            # Initialize Game State with dynamic inputs
+            secret_word = word_input
+            custom_hint = hint_input if hint_input else "No hint given."
+            guessed_letters = []
+            wrong_guesses = 0
+
+            # Clear out input fields for safety
+            document.querySelector("#custom-word").value = ""
+            document.querySelector("#custom-hint").value = ""
+
+            # Swap Interfaces dynamically
+            document.querySelector("#setup-area").classList.add("hidden")
+            document.querySelector("#play-area").classList.remove("hidden")
+            document.querySelector("#reset-btn").classList.add("hidden")
+            document.querySelector("#guess-input-panel").classList.remove("hidden")
+            
+            # Reset Displays
+            document.querySelector("#word-display").innerText = "_ " * len(secret_word)
+            document.querySelector("#hint-display").innerText = f"Hint: {custom_hint}"
+            document.querySelector("#chances-text").innerText = f"Remaining Chances: {max_guesses}"
+            document.querySelector("#used-letters-text").innerText = "Guessed: None"
+            
+            msg_el = document.querySelector("#message-text")
+            msg_el.innerText = ""
+            msg_el.className = "message"
+
+            # Set focus to guess box instantly
+            letter_in = document.querySelector("#letter-input")
+            letter_in.value = ""
+            letter_in.focus()
+
+        def make_guess(event):
+            global wrong_guesses
+            
+            input_el = document.querySelector("#letter-input")
+            letter = input_el.value.strip().lower()
+            input_el.value = ""
+            input_el.focus()
+            
+            msg_el = document.querySelector("#message-text")
+            msg_el.innerText = ""
+            msg_el.className = "message"
+
+            if len(letter) != 1 or not letter.isalpha():
+                msg_el.innerText = "Please enter a single letter!"
+                msg_el.classList.add("error")
+                return
+
+            if letter in guessed_letters:
+                msg_el.innerText = f"You already guessed '{letter}'"
+                msg_el.classList.add("error")
+                return
+
+            guessed_letters.append(letter)
+
+            if letter not in secret_word:
+                wrong_guesses += 1
+
+            # Render updated tracking data
+            display_word = " ".join([char if char in guessed_letters else "_" for char in secret_word])
+            document.querySelector("#word-display").innerText = display_word
+            document.querySelector("#chances-text").innerText = f"Remaining Chances: {max_guesses - wrong_guesses}"
+            document.querySelector("#used-letters-text").innerText = f"Guessed: {', '.join(guessed_letters).upper()}"
+
+            # Evaluate end-states
+            if all(char in guessed_letters for char in secret_word):
+                msg_el.innerText = "🎉 Congratulations! You guessed it!"
+                msg_el.classList.add("success")
+                end_game()
+            elif wrong_guesses >= max_guesses:
+                msg_el.innerText = f"💥 Game Over! The word was: {secret_word.upper()}"
+                msg_el.classList.add("error")
+                end_game()
+
+        def end_game():
+            document.querySelector("#guess-input-panel").classList.add("hidden")
+            document.querySelector("#reset-btn").classList.remove("hidden")
+
+        def back_to_setup(event):
+            # Toggle screens back to original layout
+            document.querySelector("#setup-area").classList.remove("hidden")
+            document.querySelector("#play-area").classList.add("hidden")
+            document.querySelector("#reset-btn").classList.add("hidden")
+            document.querySelector("#custom-word").focus()
+    </script>
+</body>
+</html>
